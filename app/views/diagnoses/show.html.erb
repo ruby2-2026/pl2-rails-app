@@ -1,6 +1,6 @@
 <% s = @stats; life = @life; man = ->(v) { "#{(v / 100_000_000.0).round(1)}億" } %>
 <header class="top">
-  <h1>LIFE RESULT</h1>
+  <h1>LIFE RESULT <small>in SHIMANE</small></h1>
   <p>あなたと同じ答えの人生を <%= number_with_delimiter(@r[:runs]) %> 回シミュレーションした結果<% if @r[:start_age] %>（<%= @r[:start_age] %>歳から）<% end %></p>
 </header>
 
@@ -35,7 +35,7 @@
     <div class="card"><div class="k">ダメだったら</div><div class="v" style="font-size:16px"><%= e[:current] ? "今の仕事（#{e[:current]}）を続ける" : e[:fallback] %></div>
       <div class="r">3,000回のうち実際に入れたのは <%= pct(s[:prob][:landed]) %></div></div>
   </div>
-  <p class="note">確率は、大卒求人倍率（会社の規模別）、業種の人気、学歴、答えから推定した性格（勤勉性・外向性・心配性）から計算しています。</p>
+  <p class="note">確率は、大卒求人倍率（会社の規模別）、島根の企業の規模、住む地域で強い業種、業種の人気、学歴、答えから推定した性格（勤勉性・外向性・心配性）から計算しています。</p>
 </section>
 <% end %>
 

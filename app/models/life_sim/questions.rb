@@ -48,6 +48,15 @@ module LifeSim
         o(:homemaker, "専業主婦・主夫", status: :homemaker),
         o(:retired, "退職して年金生活", status: :retired)
       ]),
+      Q.new(key: "region", section: "いまの状況", text: "島根のどこに住む？（住んでいる・住みたい）", options: [
+        o(:matsue, "松江市", region: :matsue),
+        o(:izumo, "出雲市", region: :izumo),
+        o(:yasugi, "安来市・雲南市・奥出雲町・飯南町", region: :yasugi),
+        o(:hamada, "浜田市・江津市", region: :hamada),
+        o(:oda, "大田市・川本町・美郷町・邑南町", region: :oda),
+        o(:masuda, "益田市・津和野町・吉賀町", region: :masuda),
+        o(:oki, "隠岐（隠岐の島町・海士町・西ノ島町・知夫村）", region: :oki)
+      ]),
       Q.new(key: "edu", section: "いまの状況", text: "最終学歴は？（学生は卒業する予定のもの）", options: [
         o(:middle, "中学", edu: :middle),
         o(:high, "高校", edu: :high),
@@ -112,12 +121,6 @@ module LifeSim
         o(:mid, "中堅（100〜999人）", size: :mid),
         o(:small, "小さい会社", size: :small),
         o(:any, "こだわらない", size: :any)
-      ]),
-      Q.new(key: "region", section: "これからの仕事", text: "働きたい（働いている）場所は？", only: WORKING_FUTURE, options: [
-        o(:tokyo, "東京", region: :tokyo),
-        o(:metro, "大阪・名古屋などの大都市", region: :metro),
-        o(:local, "地方（島根など）", region: :local),
-        o(:abroad, "海外", region: :abroad, abroad: 3)
       ]),
       Q.new(key: "job_change", section: "これからの仕事", text: "転職するつもりは？", only: WORKING_FUTURE, options: [
         o(:never, "しない（1社で働き続ける）", job_change: 0.01),
@@ -346,7 +349,10 @@ module LifeSim
     # 昔の回答（年齢などを聞く前の版）を今の形にそろえる
     def self.upgrade(answers)
       a = answers.transform_keys(&:to_s)
-      return a if a.key?("status")
+      if a.key?("status")
+        a["region"] = "matsue" unless Stats::AREAS.key?(a["region"].to_s.to_sym) # 島根版より前の回答
+        return a
+      end
       path = a.delete("path")
       a["age"] ||= "17"
       a["sex"] ||= "other"
@@ -356,12 +362,13 @@ module LifeSim
       a["family"] ||= "none"
       a["kids"] ||= "k0"
       a["assets_now"] ||= "zero"
+      a["region"] = "matsue" unless Stats::AREAS.key?(a["region"].to_s.to_sym)
       a
     end
 
     # 平均的な回答（要因分析で「この答えを平均的なものに変えたら」の比較に使う）
     NEUTRAL = {
-      "size" => "any", "industry" => "other", "region" => "metro", "work_style" => "company",
+      "size" => "any", "industry" => "other", "region" => "matsue", "work_style" => "company",
       "job_change" => "some", "retire" => "r65", "side_job" => "none",
       "hobbies" => ["music"], "hobby_hours" => "h6", "hobby_money" => "m12", "gacha" => "none",
       "worry" => "later", "mirror" => "hair", "birthday" => "close",

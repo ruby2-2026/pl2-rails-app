@@ -97,7 +97,8 @@ module LifeSim
     def style = sym(:style, :company)
     def size = sym(:size, worker? ? size_now : :any)
     def industry = sym(:industry, worker? ? industry_now : :other)
-    def region = sym(:region, :metro)
+    def region = Stats::AREAS.key?(sym(:region)) ? sym(:region) : :matsue
+    def area = Stats::AREAS[region]
     def startup? = @raw[:startup] > 0
     def job_change = @raw[:job_change].positive? ? @raw[:job_change] : 0.035
     def retire_age = (@raw[:retire].positive? ? @raw[:retire] : 65).to_i

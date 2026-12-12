@@ -43,7 +43,9 @@ module LifeSim
 
     # 規模・業種・地域は重なり合う（東京には大企業やIT企業が多い）ので、掛け合わせた効果を0.6乗して二重計算を防ぐ[仮定]
     def structural(job)
-      (D::SIZE_MULT[job.size] * D::INDUSTRY_MULT[job.industry] * D::REGION_MULT[@p.region])**0.6
+      # 島根の賃金水準（男女別）と、県内の地域差をかける
+      (D::SIZE_MULT[job.size] * D::INDUSTRY_MULT[job.industry])**0.6 * @p.area[:income] *
+        D::SHIMANE_WAGE_MULT.fetch(@sex, 0.83)
     end
 
     # 業種と性格の相性（-1〜+1くらい）
@@ -55,6 +57,9 @@ module LifeSim
     def entry_probability(job, midcareer: false)
       base = job.industry == :public ? D::ENTRY_PUBLIC : D::ENTRY_BASE[job.size]
       logit = Math.log(base / (1 - base))
+      # 住む地域：大企業の多さ・地域で強い業種
+      logit += Math.log(@p.area[:large]) if job.size == :large && job.industry != :public
+      logit += Math.log(@p.area[:boost].fetch(job.industry, 1.0))
       logit += Math.log(D::ENTRY_INDUSTRY.fetch(job.industry, 1.0)) unless job.industry == :public
       logit += Math.log(D::ENTRY_EDU.fetch(@edu, 1.0))
       logit += D::ENTRY_TRAIT.sum { |t, w| w * @p.z(t) }
@@ -228,6 +233,7 @@ module LifeSim
                 landed = true
                 happy_event += 4
                 ev.(age, "第一志望に就職！（#{job_label(job)}・入れる確率#{(@entry_p * 100).round}%）", :good)
+                ev.(age, "Rubyのまち松江でエンジニアになる", :good) if @p.region == :matsue && job.industry == :it
               else
                 job = fallback(@target)
                 landed = false
@@ -373,7 +379,7 @@ module LifeSim
         if !partner && age.between?(22, 50) && rng.rand < @partner_rate
           partner = true
           partner_age = age
-          ev.(age, "パートナーができる", :good)
+          ev.(age, @p.region == :izumo ? "パートナーができる（出雲大社のご縁？）" : "パートナーができる", :good)
           happy_event += 3
         end
         # 子ども（パートナーができてから数年のうちに、確率で）[仮定]
@@ -585,7 +591,7 @@ module LifeSim
     def job_label(job)
       return "起業" if job.kind == :startup
       return "フリーランス（#{industry_label(job.industry)}）" if job.kind == :freelance
-      reg = { tokyo: "東京", metro: "大都市", local: "地方", abroad: "海外" }[@p.region]
+      reg = @p.area[:short]
       return "#{reg}で公務員" if job.industry == :public
       sz = { large: "大企業", mid: "中堅企業", small: "小さい会社" }[job.size]
       "#{reg}の#{industry_label(job.industry)}・#{sz}#{job.kind == :nonregular ? '（非正規）' : ''}"
