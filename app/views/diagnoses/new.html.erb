@@ -1,0 +1,34 @@
+<header class="top">
+  <h1>LIFE RESULT</h1>
+  <p>40問に答えると、統計データと研究をもとにあなたの人生を3,000回シミュレーションして、<br>生涯年収・幸福度・死ぬときの財産・寿命を予測します。</p>
+</header>
+
+<% if flash[:alert] %><p class="alert"><%= flash[:alert] %>（赤い枠の質問）</p><% end %>
+
+<%= form_with url: diagnoses_path, method: :post, local: true, data: { turbo: false }, html: { onsubmit: "this.classList.add('submitting')" } do %>
+  <% n = 0 %>
+  <% LifeSim::Questions.sections.each do |section, questions| %>
+    <div class="section-title"><%= section %></div>
+    <% questions.each do |q| %>
+      <% n += 1 %>
+      <div class="q <%= 'missing' if @missing.include?(q.key) %>">
+        <div class="qt"><span class="num">Q<%= n %>.</span><%= q.text %></div>
+        <div class="opts">
+          <% q.options.each do |o| %>
+            <% if q.multi %>
+              <label><input type="checkbox" name="answers[<%= q.key %>][]" value="<%= o.key %>" <%= 'checked' if Array(@answers[q.key]).include?(o.key) %>><%= o.label %></label>
+            <% else %>
+              <label><input type="radio" name="answers[<%= q.key %>]" value="<%= o.key %>" required <%= 'checked' if @answers[q.key] == o.key %>><%= o.label %></label>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+
+  <div class="center" style="margin-top:30px">
+    <button type="submit" class="btn">人生をシミュレーションする</button>
+    <p class="loading">3,000通りの人生を計算中…（数秒かかります）</p>
+    <p class="note">回答は名前なしで保存されます。結果は統計にもとづく推定で、未来を保証するものではありません。<br><%= link_to "計算に使ったデータと研究", sources_path %></p>
+  </div>
+<% end %>

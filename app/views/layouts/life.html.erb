@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <title>人生リザルト</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <%= csrf_meta_tags %>
+  <style>
+    :root { --bg:#0f1422; --panel:#171e30; --line:#2a3245; --text:#e6e9f0; --sub:#9aa3b5; --gold:#f2c14e; --red:#ff6b6b; --green:#5fd39a; --blue:#6aa9ff; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family: "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; line-height:1.6; }
+    a { color: var(--blue); }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 80px; }
+    header.top { text-align:center; padding: 28px 0 8px; }
+    header.top h1 { margin:0; font-size: 34px; letter-spacing: .12em; color: var(--gold); }
+    header.top p { color: var(--sub); margin: 6px 0 0; }
+    .panel { background: var(--panel); border:1px solid var(--line); border-radius: 14px; padding: 20px; margin: 18px 0; }
+    .panel h2 { margin: 0 0 12px; font-size: 18px; color: var(--gold); }
+    .section-title { margin: 28px 0 8px; font-size: 15px; color: var(--sub); letter-spacing: .1em; border-bottom:1px solid var(--line); padding-bottom:6px; }
+    .q { margin: 14px 0 18px; }
+    .q .qt { font-weight: 700; margin-bottom: 8px; }
+    .q .num { color: var(--gold); margin-right: 6px; }
+    .q.missing { outline: 2px solid var(--red); outline-offset: 6px; border-radius: 8px; }
+    .opts { display:flex; flex-wrap:wrap; gap:8px; }
+    .opts label { display:inline-flex; align-items:center; gap:6px; background:#1f2840; border:1px solid var(--line); padding:8px 12px; border-radius: 999px; cursor:pointer; font-size:14px; }
+    .opts input { accent-color: var(--gold); }
+    .opts label:has(input:checked) { border-color: var(--gold); background:#2b2a1c; }
+    .btn { display:inline-block; background: var(--gold); color:#1a1a1a; border:0; padding: 14px 28px; border-radius: 999px; font-size: 17px; font-weight: 800; cursor: pointer; text-decoration:none; }
+    .btn.sub { background: transparent; color: var(--gold); border:2px solid var(--gold); }
+    .center { text-align:center; }
+    .alert { background:#3a1d24; border:1px solid var(--red); padding:10px 14px; border-radius:10px; }
+    .result-head { text-align:center; padding: 10px 0; }
+    .rank { font-size: 90px; font-weight: 900; color: var(--gold); line-height:1; text-shadow: 0 0 24px #f2c14e66; }
+    .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .card { background:#1f2840; border:1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .card .k { color: var(--sub); font-size: 13px; }
+    .card .v { font-size: 26px; font-weight: 800; margin: 2px 0; }
+    .card .r { color: var(--sub); font-size: 12px; }
+    .probs { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 18px; }
+    .probs div { display:flex; justify-content:space-between; border-bottom:1px dashed var(--line); padding:4px 0; }
+    .probs b { color: var(--gold); }
+    .chart { width:100%; height:auto; display:block; }
+    .radar { width: 260px; max-width:100%; display:block; margin: 0 auto; }
+    .timeline { list-style:none; padding:0; margin:0; }
+    .timeline li { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid #1f2840; }
+    .timeline .age { width: 52px; color: var(--gold); font-weight:700; flex-shrink:0; }
+    .timeline .ic { width: 20px; text-align:center; flex-shrink:0; }
+    .timeline .bad { color: var(--red); } .timeline .good { color: var(--green); } .timeline .lucky { color: var(--gold); } .timeline .end { color: var(--sub); }
+    table.factors { width:100%; border-collapse: collapse; font-size: 14px; }
+    table.factors th, table.factors td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align:right; }
+    table.factors th:first-child, table.factors td:first-child { text-align:left; }
+    .plus { color: var(--green); } .minus { color: var(--red); }
+    .bar { height: 14px; background: var(--gold); border-radius: 4px; }
+    .brk { display:grid; grid-template-columns: 110px 1fr 120px; gap:6px 10px; align-items:center; font-size:14px; }
+    .note { color: var(--sub); font-size: 12px; }
+    .badge { display:inline-block; padding:2px 10px; border-radius:999px; background:#2b2a1c; color:var(--gold); font-weight:800; }
+    .loading { display:none; color: var(--sub); margin-top: 10px; }
+    form.submitting .loading { display:block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <%= yield %>
+  </div>
+</body>
+</html>

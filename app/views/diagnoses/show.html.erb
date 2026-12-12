@@ -1,0 +1,119 @@
+<% s = @stats; life = @life; man = ->(v) { "#{(v / 100_000_000.0).round(1)}億" } %>
+<header class="top">
+  <h1>LIFE RESULT</h1>
+  <p>あなたと同じ答えの人生を <%= number_with_delimiter(@r[:runs]) %> 回シミュレーションした結果</p>
+</header>
+
+<div class="result-head">
+  <div class="note">総合ランク</div>
+  <div class="rank"><%= life_rank(s) %></div>
+</div>
+
+<section class="panel">
+  <h2>予測（中央値）</h2>
+  <div class="cards">
+    <div class="card"><div class="k">生涯年収</div><div class="v"><%= yen(s[:income][:p50]) %></div>
+      <div class="r">80%の確率で <%= man.(s[:income][:p10]) %>〜<%= man.(s[:income][:p90]) %>円</div></div>
+    <div class="card"><div class="k">人生幸福度</div><div class="v"><%= s[:happiness][:p50] %><small>/100</small></div>
+      <div class="r">80%の確率で <%= s[:happiness][:p10] %>〜<%= s[:happiness][:p90] %>点</div></div>
+    <div class="card"><div class="k">死ぬときの財産</div><div class="v"><%= yen(s[:assets][:p50]) %></div>
+      <div class="r">80%の確率で <%= yen(s[:assets][:p10]) %>〜<%= yen(s[:assets][:p90]) %></div></div>
+    <div class="card"><div class="k">寿命</div><div class="v"><%= s[:death_age][:p50] %>歳</div>
+      <div class="r">80%の確率で <%= s[:death_age][:p10] %>〜<%= s[:death_age][:p90] %>歳</div></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>確率で見るあなたの人生</h2>
+  <div class="probs">
+    <div><span>年収1,000万円を超える年がある</span><b><%= pct(s[:prob][:over_10m]) %></b></div>
+    <div><span>生涯年収が3億円を超える</span><b><%= pct(s[:prob][:over_300m]) %></b></div>
+    <div><span>90歳まで生きる</span><b><%= pct(s[:prob][:over_90]) %></b></div>
+    <div><span>65歳より前に亡くなる</span><b><%= pct(s[:prob][:before_65]) %></b></div>
+    <div><span>事故で人生が終わる</span><b><%= pct(s[:prob][:accident]) %></b></div>
+    <div><span>老後破産・自己破産する</span><b><%= pct(s[:prob][:bankrupt]) %></b></div>
+    <div><span>パートナーができる</span><b><%= pct(s[:prob][:partner]) %></b></div>
+    <div><span>タバコを吸う大人になる</span><b><%= pct(s[:prob][:smoker]) %></b></div>
+  </div>
+  <p class="note">確率は「同じ答えの人を3,000人集めたら、何人がそうなるか」を表しています。</p>
+</section>
+
+<section class="panel">
+  <h2>生涯年収の分布（3,000通り）</h2>
+  <%= histogram_svg(s[:hist][:income], marker: life[:lifetime_income], label_fmt: ->(x) { "#{(x / 100_000_000.0).round(1)}億" }) %>
+  <h2 style="margin-top:18px">寿命の分布</h2>
+  <%= histogram_svg(s[:hist][:death_age], marker: life[:death_age], label_fmt: ->(x) { "#{x.round}歳" }, color: "#6aa9ff") %>
+</section>
+
+<section class="panel" id="life">
+  <h2>
+    <% if @reincarnated %>
+      転生ガチャの結果 <span class="badge"><%= rarity(life, s) %></span>
+    <% else %>
+      あなたの人生（いちばん平均的な1本）
+    <% end %>
+  </h2>
+  <div class="cards" style="margin-bottom:14px">
+    <div class="card"><div class="k">この人生の生涯年収</div><div class="v"><%= yen(life[:lifetime_income]) %></div></div>
+    <div class="card"><div class="k">幸福度</div><div class="v"><%= life[:happiness] %></div></div>
+    <div class="card"><div class="k">死ぬときの財産</div><div class="v"><%= yen(life[:assets_at_death]) %></div></div>
+    <div class="card"><div class="k">享年</div><div class="v"><%= life[:death_age] %>歳</div></div>
+  </div>
+  <ul class="timeline">
+    <% life[:events].each do |e| %>
+      <li class="<%= e[:kind] %>"><span class="age"><%= e[:age] %>歳</span><span class="ic <%= e[:kind] %>"><%= event_icon(e[:kind]) %></span><span class="<%= e[:kind] %>"><%= e[:text] %></span></li>
+    <% end %>
+  </ul>
+  <h2 style="margin-top:18px">年収の推移</h2>
+  <%= line_svg(life[:series], :income, color: "#f2c14e", fmt: ->(v) { "#{(v / 10_000).round}万" }) %>
+  <h2 style="margin-top:12px">財産の推移</h2>
+  <%= line_svg(life[:series], :assets, color: "#5fd39a", fmt: ->(v) { v.abs >= 100_000_000 ? "#{(v / 100_000_000.0).round(1)}億" : "#{(v / 10_000).round}万" }, zero_line: true) %>
+  <h2 style="margin-top:12px">幸福度の推移</h2>
+  <%= line_svg(life[:series], :happy, color: "#6aa9ff", fmt: ->(v) { v.round.to_s }, fixed_min: 0, fixed_max: 100) %>
+  <div class="center" style="margin-top:16px">
+    <%= button_to "転生ガチャを回す（別の人生を見る）", reincarnate_diagnosis_path(@diagnosis), class: "btn", form: { style: "display:inline" } %>
+    <% if @reincarnated %><p><%= link_to "平均的な人生に戻る", diagnosis_path(@diagnosis, anchor: "life") %></p><% end %>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>お金の行き先（平均）</h2>
+  <% br = s[:breakdown]; total = [s[:income][:p50], 1].max.to_f %>
+  <div class="brk">
+    <% { "税金・保険料" => br[:tax], "生活費・子育て" => br[:living], "趣味" => br[:hobby], "ガチャ" => br[:gacha], "ギャンブルの負け" => br[:gamble], "医療費" => br[:medical] }.each do |k, v| %>
+      <span><%= k %></span><div class="bar" style="width: <%= [(v.to_f / total * 100), 0.5].max.round(1) %>%"></div><span><%= yen(v) %></span>
+    <% end %>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>答えから推定したあなたの性格</h2>
+  <%= radar_svg(@r[:traits]) %>
+  <p class="note center">性格は直接聞かず、ふだんの場面の答えから推定しています。回答の信頼度：<b><%= @r[:reliability] %>%</b></p>
+</section>
+
+<section class="panel">
+  <h2>結果に効いた答え</h2>
+  <p class="note">その答えを平均的な答えに変えた場合と比べて、どれだけ変わったか</p>
+  <table class="factors">
+    <tr><th>質問 → あなたの答え</th><th>生涯年収</th><th>財産</th><th>寿命</th><th>幸福度</th></tr>
+    <% @r[:factors].first(10).each do |f| %>
+      <tr>
+        <td><%= f[:label] %><br><span class="note"><%= f[:answer] %></span></td>
+        <td class="<%= f[:income].negative? ? 'minus' : 'plus' %>"><%= signed_yen(f[:income]) %></td>
+        <td class="<%= f[:assets].negative? ? 'minus' : 'plus' %>"><%= signed_yen(f[:assets]) %></td>
+        <td class="<%= f[:age].negative? ? 'minus' : 'plus' %>"><%= signed(f[:age], "年") %></td>
+        <td class="<%= f[:happiness].negative? ? 'minus' : 'plus' %>"><%= signed(f[:happiness]) %></td>
+      </tr>
+    <% end %>
+    <tr>
+      <td>？？？<br><span class="note">隠しパラメータ</span></td><td>？</td><td>？</td><td>？</td>
+      <td class="<%= @r[:hidden].to_f.negative? ? 'minus' : 'plus' %>"><%= signed(@r[:hidden]) %></td>
+    </tr>
+  </table>
+</section>
+
+<div class="center">
+  <%= link_to "もう一度診断する", new_diagnosis_path, class: "btn sub" %>
+  <p class="note" style="margin-top:14px">この結果は、公的統計と研究の数値に、一部の仮定を組み合わせた推定です。医学的な診断や、将来の保証ではありません。<br><%= link_to "計算に使ったデータと研究", sources_path %></p>
+</div>

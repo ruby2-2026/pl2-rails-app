@@ -79,4 +79,7 @@ Rails.application.configure do
   config.hosts << "localhost:3000"
 
   config.action_cable.allowed_request_origins = ["https://#{pf_host}", "http://localhost:3000"]
+
+  # Codespacesの転送URLだとOriginヘッダーが一致しないため、開発環境だけOriginチェックを外す（CSRFトークンの確認は有効のまま）
+  config.action_controller.forgery_protection_origin_check = false
 end
