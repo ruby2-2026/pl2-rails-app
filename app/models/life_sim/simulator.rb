@@ -27,7 +27,8 @@ module LifeSim
       @accident_extra = (accident_mult - 1.0) * D::TRAFFIC_DEATH_RATE
       @abroad_extra = (@p.abroad * 1.0e-5) + (@p.abroad_risk * 1.0e-5) +
                       (@p.hobbies.include?(:outdoor) ? 1.5e-5 : 0)
-      @invest_share = (0.25 + 0.2 * @p.risk + 0.12 * @p.patience).clamp(0.0, 0.9)
+      # 貯蓄のうち株式などの割合：家計調査2024で有価証券は貯蓄の約19%[統計]。リスク好き・がまん強い人ほど増やす[仮定]
+      @invest_share = (0.19 + 0.2 * @p.risk + 0.12 * @p.patience).clamp(0.0, 0.9)
       @save_style = 1.0 + 0.06 * @p.impulse - 0.04 * @p.saving
       @partner_rate = (0.055 * Math.exp(0.35 * @p.mote)).clamp(0.01, 0.15)
       @happy_traits = -4.0 * @n + 3.0 * @e + 1.5 * @c + 1.0 * @a
@@ -67,6 +68,8 @@ module LifeSim
       partner = false
       partner_age = nil
       children = [] # 子どもが生まれた年齢
+      home_age = nil # 家を買った年齢
+      rent_only = false
       earnings_sum = 0.0
       earning_years = 0
       peak_income = 0.0
@@ -230,11 +233,14 @@ module LifeSim
         gross = income + pension
         net = gross * D.net_ratio(gross)
         tax_total += gross - net
-        living = (partner ? D::LIVING_COST_COUPLE_MONTHLY / 2.0 * 1.05 : D::LIVING_COST_SINGLE_MONTHLY) * 12
-        living *= 0.85 if age >= retired_at
+        # パートナーがいる場合、世帯の生活費の65%を負担する（共働きでも収入差があるため）[仮定]
+        living = (partner ? D::LIVING_COST_COUPLE_MONTHLY * 0.65 : D::LIVING_COST_SINGLE_MONTHLY) * 12
+        living *= 0.95 if age >= retired_at # 家計調査：高齢無職世帯の消費支出は現役世帯の9割強[統計]
         living = 0.0 if age < @work_start # 学生のうちは実家暮らしで生活費は親もち[仮定]
         assets += 300_000 if age >= 18 && age < @work_start # アルバイト代[仮定]
         living *= @save_style
+        # 収入が増えると生活水準も上がる（手取り400万円を基準に、その平方根で増減）[仮定]
+        living *= ((net / 4_000_000.0)**0.5).clamp(0.75, 1.8) if age >= @work_start && age < retired_at
         hobby = @p.hobby_money * 12 * (age < @work_start ? 0.5 : 1.0)
         gacha = @p.gacha * 12 * (age < @work_start ? 0.5 : 1.0)
         stake = @p.gamble * 12 * (age >= 20 ? 1.0 : 0.0)
@@ -247,12 +253,59 @@ module LifeSim
           hobby *= 0.5
           gacha *= 0.5
         end
-        # 子育て費用：1人あたり22年間で約2,000万円[仮定]
-        child_cost = children.count { |b| age - b < 22 } * 900_000
+        # 住まい：家を買うか、ずっと賃貸か[仮定]
+        housing = 0.0
+        if age >= @work_start
+          if home_age.nil? && !rent_only && age.between?(30, 45)
+            buy_p = partner ? 0.12 : 0.03
+            # 頭金が払えて、ローン返済が手取りの25%以内に収まる人だけが買う（住宅ローン審査の目安）[仮定]
+            can_buy = assets >= D::HOME_PRICE * 0.1 && D::MORTGAGE_PAYMENT * (partner ? 0.7 : 1.0) <= net * 0.25
+            if can_buy && rng.rand < buy_p
+              home_age = age
+              down = D::HOME_PRICE * 0.1
+              assets -= down
+              ev.(age, "家を買う（#{man(D::HOME_PRICE)}・35年ローン）", :info)
+            end
+          end
+          rent_only = true if home_age.nil? && age > 45
+          share = partner ? 0.7 : 1.0
+          housing = if home_age && age < home_age + 35
+                      D::MORTGAGE_PAYMENT * share
+                    elsif home_age
+                      D::HOME_UPKEEP * share
+                    else
+                      D::RENT_YEARLY * (partner ? 0.7 : 1.0)
+                    end
+        end
+        # 車の買い替え（10年ごと）[仮定]
+        car = (age >= 25 && @p.commute != :remote && (age - 25) % 10 == 0 && age < 80) ? D::CAR_PRICE : 0.0
+        # 子育て費用：0〜17歳は年60万円、大学の4年間は年200万円（1人あたり約1,900万円）[仮定]
+        child_cost = children.sum { |b| k = age - b; k < 18 ? 600_000 : (k < 22 ? 2_000_000 : 0) }
+        child_cost *= 0.65 if partner # パートナーと分担[仮定]
         # 80歳以降の医療・介護費[仮定]
         care_cost = age >= 80 ? 300_000 + (age - 80) * 20_000 : 0
-        spend = living + hobby + gacha + smoke_cost + drink_cost + child_cost + care_cost
-        living_total += living + child_cost + care_cost
+        # 貯金がないときは、生活費・住居・車・教育費を収入の範囲に切り詰める（最低でも年150万円は必要）[仮定]
+        # ※ガチャ・ギャンブル・タバコ・酒・趣味は切り詰めない＝やめられない出費として借金の原因になる
+        needs = living + child_cost + care_cost + housing + car
+        # 老後は「年金＋貯金を95歳までに分けて使える額」までに生活を合わせる（貯金が減ると節約する）[仮定]
+        if age >= retired_at && assets > 0
+          allowance = net + assets / [95 - age, 5].max - hobby - gacha - smoke_cost - drink_cost
+          if needs > allowance && allowance > 0
+            f = allowance / needs
+            living *= f; child_cost *= f; housing *= f; car *= f; care_cost *= f
+          end
+        end
+        if assets <= 0 && age >= @work_start
+          # 借金があるときは手取りの1割を返済にまわす。働いている間は最低でも年150万円、老後は年金の範囲で暮らす
+          floor = age < retired_at ? 1_500_000 : 0
+          budget = [net * (assets < 0 ? 0.9 : 1.0) - hobby - gacha - smoke_cost - drink_cost, floor].max
+          if needs > budget
+            f = budget / needs
+            living *= f; child_cost *= f; housing *= f; car *= f; care_cost *= f
+          end
+        end
+        spend = living + hobby + gacha + smoke_cost + drink_cost + child_cost + care_cost + housing + car
+        living_total += living + child_cost + care_cost + housing + car
         hobby_total += hobby
         gacha_total += gacha
         gamble_loss -= gamble_result
@@ -285,7 +338,7 @@ module LifeSim
           assets *= 1.05 # 借金には利息がつく[仮定]
         end
         assets += net + gamble_result - spend
-        bankrupt = true if age >= retired_at && assets < 0
+        bankrupt = true if age >= retired_at && assets < -1_000_000 # 老後に貯金が尽き、借金が100万円を超えた
         if assets < -15_000_000
           # 借金が1,500万円を超えたら自己破産（借金は0に、幸福度は大きく下がる）
           assets = 0.0
@@ -343,6 +396,7 @@ module LifeSim
         smoker: smoker,
         partner: partner,
         children: children.size,
+        home: !home_age.nil?,
         startup: startup_success,
         breakdown: { tax: tax_total.round, living: living_total.round, hobby: hobby_total.round,
                      gacha: gacha_total.round, gamble: gamble_loss.round, medical: medical_total.round },
