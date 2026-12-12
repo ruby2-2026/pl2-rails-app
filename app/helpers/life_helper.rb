@@ -19,9 +19,27 @@ module LifeHelper
   def signed(v, unit = "") = "#{v.to_f.negative? ? '' : '+'}#{v}#{unit}"
   def pct(v) = "#{(v.to_f * 100).round(1)}%"
 
+  # 業種と性格の相性の言葉
+  def fit_label(v)
+    v = v.to_f
+    return "とても合う" if v >= 0.5
+    return "合う" if v >= 0.15
+    return "ふつう" if v > -0.15
+    "あまり合わない"
+  end
+
+  # 途中から始めた人は「これからの」生涯年収
+  def income_label(r)
+    r[:start_age].to_i > 22 || %w[employee nonregular self retired homemaker].include?(r[:status].to_s) ? "これからの生涯年収" : "生涯年収"
+  end
+
   # 総合ランク（幸福度と生涯年収の中央値から）
-  def life_rank(stats)
-    score = stats[:happiness][:p50].to_f + (Math.log2([stats[:income][:p50].to_f, 1].max / 250_000_000.0) * 6)
+  # 途中の年齢から始めた人は、残りの働く年数に合わせて基準の生涯年収を小さくする
+  # 収入がない人（年金生活・専業主婦など）は幸福度だけで決める
+  def life_rank(stats, start_age = 17)
+    base = 250_000_000.0 * ((65 - start_age.to_i) / 45.0).clamp(0.05, 1.0)
+    income = stats[:income][:p50].to_f
+    score = stats[:happiness][:p50].to_f + (income.positive? ? Math.log2([income, 1].max / base) * 6 : 0)
     case score
     when 78.. then "S"
     when 70...78 then "A"

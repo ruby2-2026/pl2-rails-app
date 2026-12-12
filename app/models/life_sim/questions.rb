@@ -1,54 +1,136 @@
-# 40問のアンケート
+# アンケート（最初に年齢・性別・今の状況を聞き、状況によって出す質問を変える）
 # fx に書いた値が Profile に足し込まれる（性格は c:勤勉性 e:外向性 a:協調性 o:開放性 n:神経症傾向）
 module LifeSim
   module Questions
-    Q = Struct.new(:key, :section, :text, :options, :multi, keyword_init: true)
+    # only: その質問を出す状況のグループ（nil ならみんな）
+    Q = Struct.new(:key, :section, :text, :options, :multi, :only, :number, :hint, keyword_init: true)
     O = Struct.new(:key, :label, :fx, keyword_init: true)
 
     def self.o(key, label, fx = {})
       O.new(key: key.to_s, label: label, fx: fx)
     end
 
+    # 今の状況 → グループ
+    STATUS_GROUP = {
+      "student_jh" => :student, "student_hs" => :student, "student_kosen" => :student,
+      "student_senmon" => :student, "student_univ" => :student, "student_grad" => :student,
+      "employee" => :worker, "nonregular" => :worker, "self" => :worker,
+      "jobless" => :jobless, "homemaker" => :home, "retired" => :retired
+    }.freeze
+    WORKING_FUTURE = %i[student worker jobless].freeze
+
+    INDUSTRY_OPTIONS = [
+      [:it, "IT・ソフトウェア"], [:mfg, "メーカー・製造"], [:infra, "電力・ガス・水道"], [:build, "建設"],
+      [:trade, "商社・卸売・小売"], [:finance, "金融・保険"], [:research, "研究・設計・専門職"],
+      [:service, "サービス・エンタメ"], [:transport, "運輸・物流"], [:food, "飲食・宿泊"],
+      [:medical, "医療・福祉"], [:education, "教育"], [:public, "公務員"], [:other, "その他"]
+    ].freeze
+
     LIST = [
-      # ===== A. 進路・仕事 =====
-      Q.new(key: "path", section: "進路・仕事", text: "卒業後の進路は？", options: [
-        o(:job, "高専を出て就職", edu: :kosen),
-        o(:univ, "大学に編入して就職", edu: :univ),
-        o(:grad, "大学院まで行く", edu: :grad),
-        o(:startup, "起業する", edu: :kosen, startup: 1)
+      # ===== 0. いまの状況 =====
+      Q.new(key: "age", section: "いまの状況", text: "今の年齢は？", number: { min: 12, max: 90 }, hint: "歳"),
+      Q.new(key: "sex", section: "いまの状況", text: "性別は？（賃金と寿命の統計を男女別に使います）", options: [
+        o(:male, "男性", sex: :male),
+        o(:female, "女性", sex: :female),
+        o(:other, "答えない（男女の平均で計算）", sex: :all)
       ]),
-      Q.new(key: "size", section: "進路・仕事", text: "働きたい会社の規模は？", options: [
+      Q.new(key: "status", section: "いまの状況", text: "今、何をしている？", options: [
+        o(:student_jh, "中学生", status: :student_jh),
+        o(:student_hs, "高校生", status: :student_hs),
+        o(:student_kosen, "高専生", status: :student_kosen),
+        o(:student_senmon, "専門学校生・短大生", status: :student_senmon),
+        o(:student_univ, "大学生", status: :student_univ),
+        o(:student_grad, "大学院生", status: :student_grad),
+        o(:employee, "会社員・公務員（正社員）", status: :employee),
+        o(:nonregular, "パート・アルバイト・派遣・契約社員", status: :nonregular),
+        o(:self, "自営業・フリーランス・経営者", status: :self),
+        o(:jobless, "無職・仕事を探している", status: :jobless),
+        o(:homemaker, "専業主婦・主夫", status: :homemaker),
+        o(:retired, "退職して年金生活", status: :retired)
+      ]),
+      Q.new(key: "edu", section: "いまの状況", text: "最終学歴は？（学生は卒業する予定のもの）", options: [
+        o(:middle, "中学", edu: :middle),
+        o(:high, "高校", edu: :high),
+        o(:senmon, "専門学校", edu: :senmon),
+        o(:kosen, "高専", edu: :kosen),
+        o(:tandai, "短大", edu: :tandai),
+        o(:univ, "大学（高専からの編入も）", edu: :univ),
+        o(:grad, "大学院", edu: :grad)
+      ]),
+      Q.new(key: "family", section: "いまの状況", text: "パートナー（結婚相手・恋人）は？", options: [
+        o(:none, "いない"),
+        o(:partner, "いる", partner_now: 1),
+        o(:married, "結婚している", partner_now: 1)
+      ]),
+      Q.new(key: "kids", section: "いまの状況", text: "子どもは？", options: [
+        o(:k0, "いない", kids_now: 0),
+        o(:k1, "1人", kids_now: 1),
+        o(:k2, "2人", kids_now: 2),
+        o(:k3, "3人以上", kids_now: 3)
+      ]),
+      Q.new(key: "assets_now", section: "いまの状況", text: "今の貯金は？（自分の分だけ）", options: [
+        o(:debt, "借金がある（約200万円）", assets_now: -2_000_000),
+        o(:zero, "ほぼない", assets_now: 50_000),
+        o(:a100, "100万円未満", assets_now: 500_000),
+        o(:a500, "100万〜500万円", assets_now: 3_000_000),
+        o(:a1000, "500万〜1,000万円", assets_now: 7_500_000),
+        o(:a3000, "1,000万〜3,000万円", assets_now: 20_000_000),
+        o(:a3000p, "3,000万円以上", assets_now: 50_000_000)
+      ]),
+
+      # ===== 1. 今の仕事（働いている人だけ） =====
+      Q.new(key: "industry_now", section: "今の仕事", text: "今の仕事の業種は？", only: [:worker],
+            options: INDUSTRY_OPTIONS.map { |k, l| o(k, l, industry_now: k) }),
+      Q.new(key: "size_now", section: "今の仕事", text: "今の職場の規模は？", only: [:worker], options: [
+        o(:large, "大企業（1,000人以上）", size_now: :large),
+        o(:mid, "中堅（100〜999人）", size_now: :mid),
+        o(:small, "小さい会社・個人", size_now: :small)
+      ]),
+      Q.new(key: "income_now", section: "今の仕事", text: "今の年収（税金を引く前）は？", only: [:worker], options: [
+        o(:i150, "200万円未満", income_now: 1_500_000),
+        o(:i250, "200万〜300万円", income_now: 2_500_000),
+        o(:i350, "300万〜400万円", income_now: 3_500_000),
+        o(:i450, "400万〜500万円", income_now: 4_500_000),
+        o(:i600, "500万〜700万円", income_now: 6_000_000),
+        o(:i850, "700万〜1,000万円", income_now: 8_500_000),
+        o(:i1300, "1,000万円以上", income_now: 13_000_000)
+      ]),
+
+      # ===== 2. これからの仕事 =====
+      Q.new(key: "work_style", section: "これからの仕事", text: "どんな働き方をしたい？", only: %i[student jobless], options: [
+        o(:company, "会社や役所で働く", style: :company),
+        o(:startup, "起業する", style: :startup, startup: 1),
+        o(:freelance, "フリーランス", style: :freelance),
+        o(:parttime, "アルバイト・パートで気楽に", style: :parttime)
+      ]),
+      Q.new(key: "industry", section: "これからの仕事", only: WORKING_FUTURE,
+            text: "なりたい業種は？（社会人は、これから働きたい業種。今のままでいいなら今と同じもの）",
+            options: INDUSTRY_OPTIONS.map { |k, l| o(k, l, industry: k) }),
+      Q.new(key: "size", section: "これからの仕事", text: "入りたい会社の規模は？（社会人で今のままでいいなら今と同じもの）",
+            only: WORKING_FUTURE, options: [
         o(:large, "大企業（1,000人以上）", size: :large),
         o(:mid, "中堅（100〜999人）", size: :mid),
         o(:small, "小さい会社", size: :small),
-        o(:any, "こだわらない", size: :mid)
+        o(:any, "こだわらない", size: :any)
       ]),
-      Q.new(key: "industry", section: "進路・仕事", text: "なりたい業種は？", options: [
-        o(:it, "IT・ソフトウェア", industry: :it),
-        o(:mfg, "製造・メーカー", industry: :mfg),
-        o(:infra, "電力・ガスなどインフラ", industry: :infra),
-        o(:finance, "金融", industry: :finance),
-        o(:public, "公務員", industry: :public),
-        o(:other, "その他", industry: :other)
-      ]),
-      Q.new(key: "region", section: "進路・仕事", text: "働きたい場所は？", options: [
+      Q.new(key: "region", section: "これからの仕事", text: "働きたい（働いている）場所は？", only: WORKING_FUTURE, options: [
         o(:tokyo, "東京", region: :tokyo),
         o(:metro, "大阪・名古屋などの大都市", region: :metro),
-        o(:local, "地元（島根など）", region: :local),
+        o(:local, "地方（島根など）", region: :local),
         o(:abroad, "海外", region: :abroad, abroad: 3)
       ]),
-      Q.new(key: "job_change", section: "進路・仕事", text: "転職するつもりは？", options: [
+      Q.new(key: "job_change", section: "これからの仕事", text: "転職するつもりは？", only: WORKING_FUTURE, options: [
         o(:never, "しない（1社で働き続ける）", job_change: 0.01),
         o(:some, "1〜2回はするかも", job_change: 0.035),
         o(:many, "条件が良ければ何回でも", job_change: 0.08)
       ]),
-      Q.new(key: "retire", section: "進路・仕事", text: "何歳まで働きたい？", options: [
+      Q.new(key: "retire", section: "これからの仕事", text: "何歳まで働きたい？", only: WORKING_FUTURE, options: [
         o(:r60, "60歳", retire: 60),
         o(:r65, "65歳", retire: 65),
         o(:r70, "70歳以上", retire: 70),
         o(:now, "できれば今すぐ辞めたい", retire: 60, work_hate: 1)
       ]),
-      Q.new(key: "side_job", section: "進路・仕事", text: "副業はする？", options: [
+      Q.new(key: "side_job", section: "これからの仕事", text: "副業はする？", only: WORKING_FUTURE, options: [
         o(:hard, "ガッツリやる", side_job: 2),
         o(:little, "少しやる", side_job: 1),
         o(:none, "しない", side_job: 0)
@@ -103,7 +185,7 @@ module LifeSim
         o(:hidden, "人の少ない穴場", o: 1),
         o(:wild, "誰も行かない秘境", o: 2, risk: 1, abroad_risk: 1)
       ]),
-      Q.new(key: "test_night", section: "ふだんのこと", text: "テストが返ってくる前の夜、眠れる？", options: [
+      Q.new(key: "test_night", section: "ふだんのこと", text: "大事な結果が出る前の夜、眠れる？", options: [
         o(:sound, "ぐっすり眠れる", n: -2),
         o(:bit, "少し気になる", n: 0),
         o(:no, "眠れない", n: 2)
@@ -123,7 +205,7 @@ module LifeSim
       ]),
 
       # ===== C. お金 =====
-      Q.new(key: "otoshidama", section: "お金", text: "お年玉をもらったら？", options: [
+      Q.new(key: "otoshidama", section: "お金", text: "臨時のお金（お年玉・ボーナスなど）が入ったら？", options: [
         o(:save, "ほとんど貯金する", saving: 2),
         o(:half, "半分くらい使う", saving: 0.5),
         o(:spend, "すぐ使い切る", saving: -2)
@@ -212,20 +294,20 @@ module LifeSim
         o(:one, "1本くらい", sugar: 1),
         o(:many, "3本以上", sugar: 2)
       ]),
-      Q.new(key: "smoke", section: "生活習慣", text: "大人になったら、タバコは？", options: [
+      Q.new(key: "smoke", section: "生活習慣", text: "タバコは？（今、または大人になったら）", options: [
         o(:never, "吸わない", smoke_p: 0.02),
         o(:probably_not, "たぶん吸わない", smoke_p: 0.10),
-        o(:maybe, "吸うかもしれない", smoke_p: 0.45),
-        o(:yes, "吸うと思う", smoke_p: 0.85)
+        o(:maybe, "ときどき吸う・吸うかもしれない", smoke_p: 0.45),
+        o(:yes, "毎日吸う・吸うと思う", smoke_p: 0.85)
       ]),
-      Q.new(key: "drink", section: "生活習慣", text: "大人になったら、お酒は？", options: [
+      Q.new(key: "drink", section: "生活習慣", text: "お酒は？（今、または大人になったら）", options: [
         o(:none, "飲まない", drink: :none),
         o(:moderate, "付き合い程度", drink: :moderate, social: 0.3),
         o(:heavy, "毎日たくさん飲む", drink: :heavy)
       ]),
 
       # ===== G. 事故のリスク =====
-      Q.new(key: "commute", section: "移動・旅行", text: "将来の通勤手段は？", options: [
+      Q.new(key: "commute", section: "移動・旅行", text: "ふだんの移動・通勤の手段は？", options: [
         o(:train, "電車・バス", commute: :train),
         o(:car, "車", commute: :car),
         o(:bike, "バイク", commute: :bike),
@@ -261,9 +343,25 @@ module LifeSim
       LIST.group_by(&:section)
     end
 
+    # 昔の回答（年齢などを聞く前の版）を今の形にそろえる
+    def self.upgrade(answers)
+      a = answers.transform_keys(&:to_s)
+      return a if a.key?("status")
+      path = a.delete("path")
+      a["age"] ||= "17"
+      a["sex"] ||= "other"
+      a["status"] = "student_kosen"
+      a["edu"] ||= { "univ" => "univ", "grad" => "grad" }.fetch(path.to_s, "kosen")
+      a["work_style"] ||= path.to_s == "startup" ? "startup" : "company"
+      a["family"] ||= "none"
+      a["kids"] ||= "k0"
+      a["assets_now"] ||= "zero"
+      a
+    end
+
     # 平均的な回答（要因分析で「この答えを平均的なものに変えたら」の比較に使う）
     NEUTRAL = {
-      "path" => "job", "size" => "mid", "industry" => "other", "region" => "metro",
+      "size" => "any", "industry" => "other", "region" => "metro", "work_style" => "company",
       "job_change" => "some", "retire" => "r65", "side_job" => "none",
       "hobbies" => ["music"], "hobby_hours" => "h6", "hobby_money" => "m12", "gacha" => "none",
       "worry" => "later", "mirror" => "hair", "birthday" => "close",
@@ -275,7 +373,16 @@ module LifeSim
     }.freeze
 
     # 要因分析で比べる質問と、そのラベル
-    FACTOR_QUESTIONS = %w[path size industry region retire side_job gacha hobbies sleep exercise
+    FACTOR_QUESTIONS = %w[work_style size industry region retire side_job gacha hobbies sleep exercise
                           smoke drink commute worry].freeze
+
+    def self.group_for(status) = STATUS_GROUP.fetch(status.to_s, :student)
+
+    # その人に出す質問か
+    def self.applies?(q, status)
+      q.only.nil? || q.only.include?(group_for(status))
+    end
+
+    def self.for_status(status) = LIST.select { |q| applies?(q, status) }
   end
 end

@@ -8,7 +8,7 @@ module LifeSim
     attr_reader :answers, :raw
 
     def initialize(answers)
-      @answers = answers.transform_keys(&:to_s)
+      @answers = Questions.upgrade(answers)
       @raw = Hash.new(0)
       @sym = {}
       @hobbies = []
@@ -16,7 +16,10 @@ module LifeSim
     end
 
     def collect
+      status = @answers["status"]
       Questions::LIST.each do |q|
+        next if q.number
+        next unless Questions.applies?(q, status) # その人に出していない質問は使わない
         picked = Array(@answers[q.key])
         picked = [q.options.first.key] if picked.empty? # 未回答は先頭（フォームで必須にしている）
         picked.each do |opt_key|
@@ -46,9 +49,54 @@ module LifeSim
 
     def traits = TRAITS.to_h { |t| [t, z(t).round(2)] }
 
-    def edu = sym(:edu, :kosen)
-    def size = sym(:size, :mid)
-    def industry = sym(:industry, :other)
+    # ---- 今の状況 ----
+    def age = @answers["age"].to_i.clamp(12, 90)
+    def sex = sym(:sex, :all)
+    def status = sym(:status, :student_kosen)
+    def group = Questions.group_for(status)
+    def student? = group == :student
+    def worker? = group == :worker
+    def jobless? = group == :jobless
+    def homemaker? = group == :home
+    def retired? = group == :retired
+    def nonregular? = status == :nonregular
+    def self_employed? = status == :self
+
+    # 学歴（今の学校より下の学歴を選んでいたら、今の学校にそろえる）
+    EDU_ORDER = %i[middle high senmon tandai kosen univ grad].freeze
+    MIN_EDU = { student_hs: :high, student_kosen: :kosen, student_senmon: :senmon, student_univ: :univ,
+                student_grad: :grad }.freeze
+    def edu
+      e = sym(:edu, :kosen)
+      min = MIN_EDU[status]
+      return e unless min
+      return min if min == :senmon && !%i[senmon tandai kosen univ grad].include?(e)
+      return e if min == :senmon
+      return e if min == :kosen && %i[kosen univ grad].include?(e)
+      EDU_ORDER.index(e) < EDU_ORDER.index(min) ? min : e
+    end
+    def edu_adjusted? = edu != sym(:edu, :kosen)
+
+    # 働き始める年齢（学生なら卒業する年、社会人ならもう働いている）
+    def work_start
+      return age if worker?
+      return age + 1 if jobless? # 仕事探しは来年から
+      return nil if homemaker? || retired?
+      grad = Stats::GRAD_AGE[edu]
+      age < grad ? grad : age + 1
+    end
+
+    def partner_now? = @raw[:partner_now] > 0
+    def kids_now = @raw[:kids_now].to_i
+    def assets_now = @raw.key?(:assets_now) ? @raw[:assets_now] : 50_000
+
+    def industry_now = sym(:industry_now, :other)
+    def size_now = sym(:size_now, :mid)
+    def income_now = @raw[:income_now]
+
+    def style = sym(:style, :company)
+    def size = sym(:size, worker? ? size_now : :any)
+    def industry = sym(:industry, worker? ? industry_now : :other)
     def region = sym(:region, :metro)
     def startup? = @raw[:startup] > 0
     def job_change = @raw[:job_change].positive? ? @raw[:job_change] : 0.035

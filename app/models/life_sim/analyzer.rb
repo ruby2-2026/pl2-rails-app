@@ -5,9 +5,9 @@ module LifeSim
     FACTOR_RUNS = 400
 
     def initialize(answers, seed)
-      @answers = answers
-      @seed = seed.to_i
       @profile = Profile.new(answers)
+      @answers = @profile.answers
+      @seed = seed.to_i
       @sim = Simulator.new(@profile)
     end
 
@@ -44,11 +44,12 @@ module LifeSim
           bankrupt: (lives.count { |l| l[:bankrupt] } / n),
           smoker: (lives.count { |l| l[:smoker] } / n),
           partner: (lives.count { |l| l[:partner] } / n),
-          startup_success: lives.count { |l| l[:startup] == true } / n
+          startup_success: lives.count { |l| l[:startup] == true } / n,
+          landed: lives.count { |l| l[:landed] == true } / n
         },
         hist: {
           income: histogram(inc, 0, 600_000_000, 30),
-          death_age: histogram(age, 17, 110, 31),
+          death_age: histogram(age, @profile.age, 110, 31),
           happiness: histogram(hap, 0, 100, 25)
         },
         breakdown: avg_breakdown(lives)
@@ -85,6 +86,7 @@ module LifeSim
       base_small = summarize(run_all(FACTOR_RUNS))
       Questions::FACTOR_QUESTIONS.filter_map do |key|
         neutral = Questions::NEUTRAL[key]
+        next unless Questions.applies?(Questions.find(key), @profile.answers["status"])
         next if neutral.nil? || Array(@answers[key]).map(&:to_s).sort == Array(neutral).sort
         alt = @answers.merge(key => neutral)
         sim = Simulator.new(Profile.new(alt))
@@ -127,6 +129,10 @@ module LifeSim
         life: detail,
         factors: factors(stats),
         hidden: hidden_factor,
+        entry: @sim.entry_info,
+        start_age: @profile.age,
+        status: @profile.status,
+        edu_adjusted: @profile.edu_adjusted?,
         runs: RUNS
       }
     end

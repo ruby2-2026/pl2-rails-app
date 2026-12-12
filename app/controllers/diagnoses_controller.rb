@@ -8,7 +8,11 @@ class DiagnosesController < ApplicationController
 
   def create
     @answers = answer_params
-    @missing = LifeSim::Questions::LIST.reject { |q| Array(@answers[q.key]).reject(&:blank?).any? }.map(&:key)
+    status = @answers["status"]
+    # 今の状況に合わせて出した質問だけを確かめる（出していない質問の答えは保存しない）
+    asked = status.present? ? LifeSim::Questions.for_status(status) : LifeSim::Questions::LIST.reject(&:only)
+    @answers = @answers.slice(*asked.map(&:key))
+    @missing = asked.reject { |q| answered?(q, @answers[q.key]) }.map(&:key)
     if @missing.any?
       flash.now[:alert] = "まだ答えていない質問が#{@missing.size}問あります"
       render :new, status: :unprocessable_entity
@@ -44,6 +48,14 @@ class DiagnosesController < ApplicationController
   def sources; end
 
   private
+
+  def answered?(q, value)
+    if q.number
+      value.to_s.match?(/\A\d+\z/) && value.to_i.between?(q.number[:min], q.number[:max])
+    else
+      Array(value).reject(&:blank?).any?
+    end
+  end
 
   def answer_params
     permitted = LifeSim::Questions::LIST.map { |q| q.multi ? { q.key => [] } : q.key }

@@ -1,24 +1,27 @@
 <header class="top">
   <h1>LIFE RESULT</h1>
-  <p>40問に答えると、統計データと研究をもとにあなたの人生を3,000回シミュレーションして、<br>生涯年収・幸福度・死ぬときの財産・寿命を予測します。</p>
+  <p>今の年齢と状況から、統計データと研究をもとにあなたのこれからの人生を3,000回シミュレーションして、<br>生涯年収・幸福度・死ぬときの財産・寿命と、志望の仕事に就ける確率を予測します。</p>
 </header>
 
 <% if flash[:alert] %><p class="alert"><%= flash[:alert] %>（赤い枠の質問）</p><% end %>
 
-<%= form_with url: diagnoses_path, method: :post, local: true, data: { turbo: false }, html: { onsubmit: "this.classList.add('submitting')" } do %>
-  <% n = 0 %>
+<%= form_with url: diagnoses_path, method: :post, local: true, data: { turbo: false }, html: { id: "life-form", onsubmit: "this.classList.add('submitting')" } do %>
   <% LifeSim::Questions.sections.each do |section, questions| %>
-    <div class="section-title"><%= section %></div>
+    <% only = questions.map(&:only).compact.flatten.uniq %>
+    <div class="section-title" data-only="<%= questions.all?(&:only) ? only.join(' ') : '' %>"><%= section %></div>
     <% questions.each do |q| %>
-      <% n += 1 %>
-      <div class="q <%= 'missing' if @missing.include?(q.key) %>">
-        <div class="qt"><span class="num">Q<%= n %>.</span><%= q.text %></div>
+      <div class="q <%= 'missing' if @missing.include?(q.key) %>" data-only="<%= Array(q.only).join(' ') %>">
+        <div class="qt"><span class="num"></span><%= q.text %></div>
         <div class="opts">
-          <% q.options.each do |o| %>
-            <% if q.multi %>
-              <label><input type="checkbox" name="answers[<%= q.key %>][]" value="<%= o.key %>" <%= 'checked' if Array(@answers[q.key]).include?(o.key) %>><%= o.label %></label>
-            <% else %>
-              <label><input type="radio" name="answers[<%= q.key %>]" value="<%= o.key %>" required <%= 'checked' if @answers[q.key] == o.key %>><%= o.label %></label>
+          <% if q.number %>
+            <label><input type="number" name="answers[<%= q.key %>]" min="<%= q.number[:min] %>" max="<%= q.number[:max] %>" value="<%= @answers[q.key] %>" required style="width:70px;background:transparent;color:inherit;border:none;font-size:16px"><%= q.hint %></label>
+          <% else %>
+            <% q.options.each do |o| %>
+              <% if q.multi %>
+                <label><input type="checkbox" name="answers[<%= q.key %>][]" value="<%= o.key %>" <%= 'checked' if Array(@answers[q.key]).include?(o.key) %>><%= o.label %></label>
+              <% else %>
+                <label><input type="radio" name="answers[<%= q.key %>]" value="<%= o.key %>" required <%= 'checked' if @answers[q.key] == o.key %>><%= o.label %></label>
+              <% end %>
             <% end %>
           <% end %>
         </div>
@@ -32,3 +35,25 @@
     <p class="note">回答は名前なしで保存されます。結果は統計にもとづく推定で、未来を保証するものではありません。<br><%= link_to "計算に使ったデータと研究", sources_path %></p>
   </div>
 <% end %>
+
+<script>
+  // 今の状況によって、出す質問を切りかえる（出さない質問は送らない）
+  (function () {
+    const groups = <%= raw LifeSim::Questions::STATUS_GROUP.to_json %>;
+    const form = document.getElementById("life-form");
+    function update() {
+      const picked = form.querySelector('input[name="answers[status]"]:checked');
+      const group = picked ? groups[picked.value] : null;
+      let n = 0;
+      form.querySelectorAll("[data-only]").forEach(function (el) {
+        const only = el.dataset.only.split(" ").filter(Boolean);
+        const show = only.length === 0 || (group !== null && only.includes(group));
+        el.style.display = show ? "" : "none";
+        el.querySelectorAll("input").forEach(function (i) { i.disabled = !show; });
+        if (show && el.classList.contains("q")) { n += 1; el.querySelector(".num").textContent = "Q" + n + "."; }
+      });
+    }
+    form.addEventListener("change", function (e) { if (e.target.name === "answers[status]") update(); });
+    update();
+  })();
+</script>

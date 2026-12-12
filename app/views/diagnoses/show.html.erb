@@ -1,18 +1,18 @@
 <% s = @stats; life = @life; man = ->(v) { "#{(v / 100_000_000.0).round(1)}億" } %>
 <header class="top">
   <h1>LIFE RESULT</h1>
-  <p>あなたと同じ答えの人生を <%= number_with_delimiter(@r[:runs]) %> 回シミュレーションした結果</p>
+  <p>あなたと同じ答えの人生を <%= number_with_delimiter(@r[:runs]) %> 回シミュレーションした結果<% if @r[:start_age] %>（<%= @r[:start_age] %>歳から）<% end %></p>
 </header>
 
 <div class="result-head">
   <div class="note">総合ランク</div>
-  <div class="rank"><%= life_rank(s) %></div>
+  <div class="rank"><%= life_rank(s, @r[:start_age] || 17) %></div>
 </div>
 
 <section class="panel">
   <h2>予測（中央値）</h2>
   <div class="cards">
-    <div class="card"><div class="k">生涯年収</div><div class="v"><%= yen(s[:income][:p50]) %></div>
+    <div class="card"><div class="k"><%= income_label(@r) %></div><div class="v"><%= yen(s[:income][:p50]) %></div>
       <div class="r">80%の確率で <%= man.(s[:income][:p10]) %>〜<%= man.(s[:income][:p90]) %>円</div></div>
     <div class="card"><div class="k">人生幸福度</div><div class="v"><%= s[:happiness][:p50] %><small>/100</small></div>
       <div class="r">80%の確率で <%= s[:happiness][:p10] %>〜<%= s[:happiness][:p90] %>点</div></div>
@@ -23,23 +23,39 @@
   </div>
 </section>
 
+<% if (e = @r[:entry]) %>
+<section class="panel">
+  <h2><%= e[:midcareer] && e[:current] ? "転職の予測" : "志望の仕事に就ける確率" %></h2>
+  <div class="cards">
+    <div class="card"><div class="k"><%= e[:current] ? "転職先に移れる確率（2回挑戦）" : "志望先に入れる確率" %></div>
+      <div class="v"><%= pct(e[:current] ? e[:p_total] : e[:p]) %></div>
+      <div class="r">志望：<%= e[:target] %></div></div>
+    <div class="card"><div class="k">性格との相性</div><div class="v" style="font-size:22px"><%= fit_label(e[:fit]) %></div>
+      <div class="r">相性が良いほど昇進しやすく、仕事中の幸福度が上がる</div></div>
+    <div class="card"><div class="k">ダメだったら</div><div class="v" style="font-size:16px"><%= e[:current] ? "今の仕事（#{e[:current]}）を続ける" : e[:fallback] %></div>
+      <div class="r">3,000回のうち実際に入れたのは <%= pct(s[:prob][:landed]) %></div></div>
+  </div>
+  <p class="note">確率は、大卒求人倍率（会社の規模別）、業種の人気、学歴、答えから推定した性格（勤勉性・外向性・心配性）から計算しています。</p>
+</section>
+<% end %>
+
 <section class="panel">
   <h2>確率で見るあなたの人生</h2>
   <div class="probs">
     <div><span>年収1,000万円を超える年がある</span><b><%= pct(s[:prob][:over_10m]) %></b></div>
-    <div><span>生涯年収が3億円を超える</span><b><%= pct(s[:prob][:over_300m]) %></b></div>
+    <div><span><%= income_label(@r) %>が3億円を超える</span><b><%= pct(s[:prob][:over_300m]) %></b></div>
     <div><span>90歳まで生きる</span><b><%= pct(s[:prob][:over_90]) %></b></div>
     <div><span>65歳より前に亡くなる</span><b><%= pct(s[:prob][:before_65]) %></b></div>
     <div><span>事故で人生が終わる</span><b><%= pct(s[:prob][:accident]) %></b></div>
     <div><span>老後破産・自己破産する</span><b><%= pct(s[:prob][:bankrupt]) %></b></div>
-    <div><span>パートナーができる</span><b><%= pct(s[:prob][:partner]) %></b></div>
-    <div><span>タバコを吸う大人になる</span><b><%= pct(s[:prob][:smoker]) %></b></div>
+    <div><span>パートナーがいる・できる</span><b><%= pct(s[:prob][:partner]) %></b></div>
+    <div><span>タバコを吸う</span><b><%= pct(s[:prob][:smoker]) %></b></div>
   </div>
   <p class="note">確率は「同じ答えの人を3,000人集めたら、何人がそうなるか」を表しています。</p>
 </section>
 
 <section class="panel">
-  <h2>生涯年収の分布（3,000通り）</h2>
+  <h2><%= income_label(@r) %>の分布（3,000通り）</h2>
   <%= histogram_svg(s[:hist][:income], marker: life[:lifetime_income], label_fmt: ->(x) { "#{(x / 100_000_000.0).round(1)}億" }) %>
   <h2 style="margin-top:18px">寿命の分布</h2>
   <%= histogram_svg(s[:hist][:death_age], marker: life[:death_age], label_fmt: ->(x) { "#{x.round}歳" }, color: "#6aa9ff") %>
@@ -54,7 +70,7 @@
     <% end %>
   </h2>
   <div class="cards" style="margin-bottom:14px">
-    <div class="card"><div class="k">この人生の生涯年収</div><div class="v"><%= yen(life[:lifetime_income]) %></div></div>
+    <div class="card"><div class="k">この人生の<%= income_label(@r) %></div><div class="v"><%= yen(life[:lifetime_income]) %></div></div>
     <div class="card"><div class="k">幸福度</div><div class="v"><%= life[:happiness] %></div></div>
     <div class="card"><div class="k">死ぬときの財産</div><div class="v"><%= yen(life[:assets_at_death]) %></div></div>
     <div class="card"><div class="k">享年</div><div class="v"><%= life[:death_age] %>歳</div></div>
@@ -90,6 +106,7 @@
   <h2>答えから推定したあなたの性格</h2>
   <%= radar_svg(@r[:traits]) %>
   <p class="note center">性格は直接聞かず、ふだんの場面の答えから推定しています。回答の信頼度：<b><%= @r[:reliability] %>%</b></p>
+  <% if @r[:edu_adjusted] %><p class="note center">※ 最終学歴が今の学校より低かったので、今の学校を卒業する前提で計算しました。</p><% end %>
 </section>
 
 <section class="panel">
